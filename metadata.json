@@ -1,0 +1,6 @@
+{
+  "name": "VIBER",
+  "description": "Music sharing, video streaming, creator studio, and multi-platform music distribution platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

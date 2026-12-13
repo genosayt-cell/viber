@@ -1,0 +1,297 @@
+{
+  "entities": {
+    "TestPing": {
+      "title": "TestPing",
+      "description": "Connectivity verification document for startup server reachability test",
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" },
+        "checkedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "PublicCreatorProfile": {
+      "title": "PublicCreatorProfile",
+      "description": "Publicly readable creator profile with zero PII fields",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "localUserId": { "type": "number" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "coverUrl": { "type": "string" },
+        "accountType": { "type": "string", "enum": ["listener", "artist", "creator"] },
+        "isVerified": { "type": "boolean" },
+        "followersCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "accountType", "isVerified", "createdAt"]
+    },
+    "PrivateUserAccount": {
+      "title": "PrivateUserAccount",
+      "description": "Private user account metadata containing PII and role state",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "localUserId": { "type": "number" },
+        "email": { "type": "string", "format": "email" },
+        "username": { "type": "string" },
+        "displayName": { "type": "string" },
+        "accountType": { "type": "string", "enum": ["listener", "artist", "creator"] },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "isVerified": { "type": "boolean" },
+        "isSuspended": { "type": "boolean" },
+        "monetizationEligible": { "type": "boolean" },
+        "monetizationStatus": {
+          "type": "string",
+          "enum": ["not_applied", "pending", "approved", "rejected", "suspended"]
+        },
+        "country": { "type": "string" },
+        "payoutMethod": { "type": "string" },
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "username", "displayName", "role", "isSuspended", "createdAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Firebase Cloud Messaging web push registration token",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "platform": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "platform", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Dedicated administrator authorization record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "MediaItemDoc": {
+      "title": "MediaItemDoc",
+      "description": "Published video, Short, or music release stored in Cloud Firestore",
+      "type": "object",
+      "properties": {
+        "localMediaId": { "type": "number" },
+        "creatorUid": { "type": "string" },
+        "creatorLocalId": { "type": "number" },
+        "mediaType": { "type": "string", "enum": ["video", "short", "music"] },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "genre": { "type": "string" },
+        "artistName": { "type": "string" },
+        "featuringArtists": { "type": "string" },
+        "releaseDate": { "type": "string" },
+        "mediaUrl": { "type": "string" },
+        "audioUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "thumbnailMobileUrl": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "durationSeconds": { "type": "number" },
+        "viewsCount": { "type": "number" },
+        "likesCount": { "type": "number" },
+        "dislikesCount": { "type": "number" },
+        "moderationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "isAdEnabled": { "type": "boolean" },
+        "creatorName": { "type": "string" },
+        "creatorUsername": { "type": "string" },
+        "creatorAvatar": { "type": "string" },
+        "creatorVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUid", "mediaType", "title", "mediaUrl", "moderationStatus", "createdAt"]
+    },
+    "MediaReactionDoc": {
+      "title": "MediaReactionDoc",
+      "description": "User like or dislike reaction on a media item",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "reaction": { "type": "string", "enum": ["like", "dislike"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "reaction", "createdAt"]
+    },
+    "CommentDoc": {
+      "title": "CommentDoc",
+      "description": "Comment or threaded reply on a video or music item",
+      "type": "object",
+      "properties": {
+        "mediaId": { "type": "string" },
+        "authorUid": { "type": "string" },
+        "authorLocalId": { "type": "number" },
+        "authorName": { "type": "string" },
+        "authorUsername": { "type": "string" },
+        "authorAvatar": { "type": "string" },
+        "authorVerified": { "type": "boolean" },
+        "parentId": { "type": "string" },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaId", "authorUid", "authorName", "body", "createdAt"]
+    },
+    "DirectMessageDoc": {
+      "title": "DirectMessageDoc",
+      "description": "Private direct message between two Viber accounts",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "recipientUid": { "type": "string" },
+        "senderLocalId": { "type": "number" },
+        "recipientLocalId": { "type": "number" },
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "body": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "recipientUid", "participants", "body", "isRead", "createdAt"]
+    },
+    "NotificationDoc": {
+      "title": "NotificationDoc",
+      "description": "User notification record synced in Cloud Firestore",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "type": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "linkRoute": { "type": "string" },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "type", "title", "message", "isRead", "createdAt"]
+    },
+    "SubscriptionDoc": {
+      "title": "SubscriptionDoc",
+      "description": "Channel follow / subscription link",
+      "type": "object",
+      "properties": {
+        "subscriberUid": { "type": "string" },
+        "creatorUid": { "type": "string" },
+        "subscriberLocalId": { "type": "number" },
+        "creatorLocalId": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subscriberUid", "creatorUid", "createdAt"]
+    },
+    "SiteSettingDoc": {
+      "title": "SiteSettingDoc",
+      "description": "Public CMS website configuration entry managed by admins",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "value": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["key", "value", "updatedAt"]
+    },
+    "ReportDoc": {
+      "title": "ReportDoc",
+      "description": "Abuse or copyright report submitted by a signed-in user",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "mediaItemId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reason", "status", "createdAt"]
+    },
+    "AdminAuditLogDoc": {
+      "title": "AdminAuditLogDoc",
+      "description": "Immutable administrative action log",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "action", "targetType", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/TestPing" },
+      "description": "Server connectivity check document"
+    },
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicCreatorProfile" },
+      "description": "Publicly readable creator profile documents (no PII)"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PrivateUserAccount" },
+      "description": "Owner-and-admin private user account records"
+    },
+    "/users/{userId}/fcmTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "User push notification device tokens"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Verified administrator role assignments"
+    },
+    "/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaItemDoc" },
+      "description": "Videos, Shorts, and music releases"
+    },
+    "/media/{mediaId}/reactions/{userId}": {
+      "schema": { "$ref": "#/entities/MediaReactionDoc" },
+      "description": "Per-user like/dislike reactions"
+    },
+    "/media/{mediaId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommentDoc" },
+      "description": "Public comments and replies on media items"
+    },
+    "/directMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessageDoc" },
+      "description": "Participant-scoped direct messages"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationDoc" },
+      "description": "Recipient-scoped user notifications"
+    },
+    "/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/SubscriptionDoc" },
+      "description": "Creator follow/subscription relationships"
+    },
+    "/siteSettings/{settingKey}": {
+      "schema": { "$ref": "#/entities/SiteSettingDoc" },
+      "description": "Public website configuration managed by admins"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ReportDoc" },
+      "description": "Content moderation reports"
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLogDoc" },
+      "description": "Immutable admin audit log"
+    }
+  }
+}

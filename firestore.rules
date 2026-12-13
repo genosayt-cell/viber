@@ -1,0 +1,554 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Deny everything by default unless explicitly permitted below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'genosayt@gmail.com' &&
+          request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._-]+$');
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidUrlOrPath(val) {
+      return val is string && val.size() <= 1000 && (
+        val == '' ||
+        val.matches('^https://.*') ||
+        val.matches('^http://localhost.*') ||
+        val.matches('^/api/stream/.*') ||
+        val.matches('^/src/assets/.*')
+      );
+    }
+
+    function affectedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !affectedKeys().hasAny(fields);
+    }
+
+    // =========================================================================
+    // Entity Validators
+    // =========================================================================
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['uid', 'username', 'displayName', 'accountType', 'isVerified', 'createdAt']) &&
+        data.keys().hasOnly([
+          'uid', 'localUserId', 'username', 'displayName', 'bio',
+          'avatarUrl', 'coverUrl', 'accountType', 'isVerified',
+          'followersCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.uid, 1, 128) &&
+        isNonEmptyString(data.username, 1, 60) &&
+        isNonEmptyString(data.displayName, 1, 100) &&
+        (!('localUserId' in data) || (data.localUserId is int && data.localUserId >= 0)) &&
+        (!('bio' in data) || isOptionalString(data.bio, 600)) &&
+        (!('avatarUrl' in data) || isValidUrlOrPath(data.avatarUrl)) &&
+        (!('coverUrl' in data) || isValidUrlOrPath(data.coverUrl)) &&
+        (data.accountType in ['listener', 'artist', 'creator']) &&
+        (data.isVerified is bool) &&
+        (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0)) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidPrivateUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'username', 'displayName', 'role', 'isSuspended', 'createdAt']) &&
+        data.keys().hasOnly([
+          'uid', 'localUserId', 'email', 'username', 'displayName', 'accountType',
+          'role', 'isVerified', 'isSuspended', 'monetizationEligible',
+          'monetizationStatus', 'country', 'payoutMethod', 'emailVerified',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.uid, 1, 128) &&
+        isNonEmptyString(data.email, 3, 200) &&
+        isNonEmptyString(data.username, 1, 60) &&
+        isNonEmptyString(data.displayName, 1, 100) &&
+        (!('localUserId' in data) || (data.localUserId is int && data.localUserId >= 0)) &&
+        (!('accountType' in data) || (data.accountType in ['listener', 'artist', 'creator'])) &&
+        (data.role in ['user', 'admin']) &&
+        (!('isVerified' in data) || data.isVerified is bool) &&
+        (data.isSuspended is bool) &&
+        (!('monetizationEligible' in data) || data.monetizationEligible is bool) &&
+        (!('monetizationStatus' in data) || (data.monetizationStatus in ['not_applied', 'pending', 'approved', 'rejected', 'suspended'])) &&
+        (!('country' in data) || isOptionalString(data.country, 8)) &&
+        (!('payoutMethod' in data) || isOptionalString(data.payoutMethod, 160)) &&
+        (!('emailVerified' in data) || data.emailVerified is bool) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidFcmToken(data) {
+      return data.keys().hasAll(['token', 'platform', 'createdAt']) &&
+        data.keys().hasOnly(['token', 'platform', 'createdAt', 'updatedAt']) &&
+        isNonEmptyString(data.token, 10, 500) &&
+        isNonEmptyString(data.platform, 1, 40) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedAt']) &&
+        isNonEmptyString(data.uid, 1, 128) &&
+        isNonEmptyString(data.email, 3, 200) &&
+        (data.grantedAt is timestamp);
+    }
+
+    function isValidMediaItem(data) {
+      return data.keys().hasAll(['creatorUid', 'mediaType', 'title', 'mediaUrl', 'moderationStatus', 'createdAt']) &&
+        data.keys().hasOnly([
+          'localMediaId', 'creatorUid', 'creatorLocalId', 'mediaType', 'title',
+          'description', 'category', 'genre', 'artistName', 'featuringArtists',
+          'releaseDate', 'mediaUrl', 'audioUrl', 'thumbnailUrl', 'thumbnailMobileUrl',
+          'storagePath', 'durationSeconds', 'viewsCount', 'likesCount', 'dislikesCount',
+          'moderationStatus', 'isAdEnabled', 'creatorName', 'creatorUsername',
+          'creatorAvatar', 'creatorVerified', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('localMediaId' in data) || (data.localMediaId is int && data.localMediaId >= 0)) &&
+        isNonEmptyString(data.creatorUid, 1, 128) &&
+        (!('creatorLocalId' in data) || (data.creatorLocalId is int && data.creatorLocalId >= 0)) &&
+        (data.mediaType in ['video', 'short', 'music']) &&
+        isNonEmptyString(data.title, 1, 200) &&
+        (!('description' in data) || isOptionalString(data.description, 4000)) &&
+        (!('category' in data) || isOptionalString(data.category, 80)) &&
+        (!('genre' in data) || isOptionalString(data.genre, 80)) &&
+        (!('artistName' in data) || isOptionalString(data.artistName, 120)) &&
+        (!('featuringArtists' in data) || isOptionalString(data.featuringArtists, 200)) &&
+        (!('releaseDate' in data) || isOptionalString(data.releaseDate, 32)) &&
+        isValidUrlOrPath(data.mediaUrl) &&
+        isNonEmptyString(data.mediaUrl, 1, 1000) &&
+        (!('audioUrl' in data) || isValidUrlOrPath(data.audioUrl)) &&
+        (!('thumbnailUrl' in data) || isValidUrlOrPath(data.thumbnailUrl)) &&
+        (!('thumbnailMobileUrl' in data) || isValidUrlOrPath(data.thumbnailMobileUrl)) &&
+        (!('storagePath' in data) || isOptionalString(data.storagePath, 400)) &&
+        (!('durationSeconds' in data) || (data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400)) &&
+        (!('viewsCount' in data) || (data.viewsCount is int && data.viewsCount >= 0)) &&
+        (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0)) &&
+        (!('dislikesCount' in data) || (data.dislikesCount is int && data.dislikesCount >= 0)) &&
+        (data.moderationStatus in ['pending', 'approved', 'rejected']) &&
+        (!('isAdEnabled' in data) || data.isAdEnabled is bool) &&
+        (!('creatorName' in data) || isOptionalString(data.creatorName, 100)) &&
+        (!('creatorUsername' in data) || isOptionalString(data.creatorUsername, 60)) &&
+        (!('creatorAvatar' in data) || isValidUrlOrPath(data.creatorAvatar)) &&
+        (!('creatorVerified' in data) || data.creatorVerified is bool) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidReaction(data) {
+      return data.keys().hasAll(['uid', 'reaction', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'reaction', 'createdAt', 'updatedAt']) &&
+        isNonEmptyString(data.uid, 1, 128) &&
+        (data.reaction in ['like', 'dislike']) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['mediaId', 'authorUid', 'authorName', 'body', 'createdAt']) &&
+        data.keys().hasOnly([
+          'mediaId', 'authorUid', 'authorLocalId', 'authorName', 'authorUsername',
+          'authorAvatar', 'authorVerified', 'parentId', 'body', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.mediaId, 1, 128) &&
+        isNonEmptyString(data.authorUid, 1, 128) &&
+        (!('authorLocalId' in data) || (data.authorLocalId is int && data.authorLocalId >= 0)) &&
+        isNonEmptyString(data.authorName, 1, 100) &&
+        (!('authorUsername' in data) || isOptionalString(data.authorUsername, 60)) &&
+        (!('authorAvatar' in data) || isValidUrlOrPath(data.authorAvatar)) &&
+        (!('authorVerified' in data) || data.authorVerified is bool) &&
+        (!('parentId' in data) || data.parentId == null || isOptionalString(data.parentId, 128)) &&
+        isNonEmptyString(data.body, 1, 2000) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidDirectMessage(data) {
+      return data.keys().hasAll(['senderUid', 'recipientUid', 'participants', 'body', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly([
+          'senderUid', 'recipientUid', 'senderLocalId', 'recipientLocalId',
+          'participants', 'body', 'isRead', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.senderUid, 1, 128) &&
+        isNonEmptyString(data.recipientUid, 1, 128) &&
+        data.senderUid != data.recipientUid &&
+        (!('senderLocalId' in data) || (data.senderLocalId is int && data.senderLocalId >= 0)) &&
+        (!('recipientLocalId' in data) || (data.recipientLocalId is int && data.recipientLocalId >= 0)) &&
+        (data.participants is list) &&
+        data.participants.size() == 2 &&
+        (data.senderUid in data.participants) &&
+        (data.recipientUid in data.participants) &&
+        isNonEmptyString(data.body, 1, 2000) &&
+        (data.isRead is bool) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['recipientUid', 'type', 'title', 'message', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly([
+          'recipientUid', 'actorUid', 'type', 'title', 'message',
+          'linkRoute', 'isRead', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.recipientUid, 1, 128) &&
+        (!('actorUid' in data) || data.actorUid == null || isOptionalString(data.actorUid, 128)) &&
+        isNonEmptyString(data.type, 1, 40) &&
+        isNonEmptyString(data.title, 1, 160) &&
+        isNonEmptyString(data.message, 1, 600) &&
+        (!('linkRoute' in data) || isOptionalString(data.linkRoute, 120)) &&
+        (data.isRead is bool) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll(['subscriberUid', 'creatorUid', 'createdAt']) &&
+        data.keys().hasOnly(['subscriberUid', 'creatorUid', 'subscriberLocalId', 'creatorLocalId', 'createdAt']) &&
+        isNonEmptyString(data.subscriberUid, 1, 128) &&
+        isNonEmptyString(data.creatorUid, 1, 128) &&
+        data.subscriberUid != data.creatorUid &&
+        (!('subscriberLocalId' in data) || (data.subscriberLocalId is int && data.subscriberLocalId >= 0)) &&
+        (!('creatorLocalId' in data) || (data.creatorLocalId is int && data.creatorLocalId >= 0)) &&
+        (data.createdAt is timestamp);
+    }
+
+    function isValidSiteSetting(data) {
+      return data.keys().hasAll(['key', 'value', 'updatedAt']) &&
+        data.keys().hasOnly(['key', 'value', 'updatedAt']) &&
+        isNonEmptyString(data.key, 1, 80) &&
+        isOptionalString(data.value, 2000) &&
+        (data.updatedAt is timestamp);
+    }
+
+    function isValidReport(data) {
+      return data.keys().hasAll(['reporterUid', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'reporterUid', 'mediaItemId', 'reason', 'details',
+          'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        isNonEmptyString(data.reporterUid, 1, 128) &&
+        (!('mediaItemId' in data) || data.mediaItemId == null || isOptionalString(data.mediaItemId, 128)) &&
+        isNonEmptyString(data.reason, 1, 160) &&
+        (!('details' in data) || isOptionalString(data.details, 1500)) &&
+        (data.status in ['open', 'reviewing', 'resolved', 'dismissed']) &&
+        (!('adminNote' in data) || isOptionalString(data.adminNote, 800)) &&
+        (data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll(['adminUid', 'action', 'targetType', 'summary', 'createdAt']) &&
+        data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+        isNonEmptyString(data.adminUid, 1, 128) &&
+        (!('adminEmail' in data) || isOptionalString(data.adminEmail, 200)) &&
+        isNonEmptyString(data.action, 1, 80) &&
+        isNonEmptyString(data.targetType, 1, 60) &&
+        (!('targetId' in data) || isOptionalString(data.targetId, 128)) &&
+        isNonEmptyString(data.summary, 1, 500) &&
+        (data.createdAt is timestamp);
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    match /userProfiles/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if resource.data.uid is string;
+      allow create: if isValidId(userId) &&
+        isValidPublicProfile(request.resource.data) &&
+        request.resource.data.uid == userId &&
+        request.resource.data.createdAt == request.time &&
+        (
+          (isOwner(userId) && request.resource.data.isVerified == false) ||
+          isAdmin()
+        );
+      allow update: if isValidId(userId) &&
+        isValidPublicProfile(request.resource.data) &&
+        (
+          (isOwner(userId) &&
+            affectedKeys().hasOnly([
+              'username', 'displayName', 'bio', 'avatarUrl',
+              'coverUrl', 'accountType', 'localUserId', 'updatedAt'
+            ]) &&
+            areImmutableFieldsUnchanged(['uid', 'isVerified', 'followersCount', 'createdAt'])) ||
+          (isSignedIn() &&
+            affectedKeys().hasOnly(['followersCount', 'updatedAt']) &&
+            areImmutableFieldsUnchanged(['uid', 'localUserId', 'username', 'displayName', 'bio', 'avatarUrl', 'coverUrl', 'accountType', 'isVerified', 'createdAt']) &&
+            request.resource.data.followersCount >= 0 &&
+            request.resource.data.followersCount <= resource.data.get('followersCount', 0) + 1 &&
+            request.resource.data.followersCount >= resource.data.get('followersCount', 0) - 1) ||
+          isAdmin()
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) &&
+        isValidPrivateUser(request.resource.data) &&
+        request.resource.data.uid == userId &&
+        request.resource.data.createdAt == request.time &&
+        (
+          (isOwner(userId) &&
+            request.resource.data.role == 'user' &&
+            request.resource.data.isVerified == false &&
+            request.resource.data.isSuspended == false &&
+            (!('monetizationEligible' in request.resource.data) || request.resource.data.monetizationEligible == false) &&
+            (!('monetizationStatus' in request.resource.data) || request.resource.data.monetizationStatus == 'not_applied')) ||
+          isAdmin()
+        );
+      allow update: if isValidId(userId) &&
+        isValidPrivateUser(request.resource.data) &&
+        (
+          (isOwner(userId) &&
+            affectedKeys().hasOnly([
+              'displayName', 'username', 'accountType', 'country',
+              'payoutMethod', 'localUserId', 'emailVerified', 'updatedAt'
+            ]) &&
+            areImmutableFieldsUnchanged([
+              'uid', 'email', 'role', 'isVerified', 'isSuspended',
+              'monetizationEligible', 'monetizationStatus', 'createdAt'
+            ])) ||
+          isAdmin()
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /fcmTokens/{tokenId} {
+        allow get, list: if isValidId(userId) && isValidId(tokenId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(tokenId) && (isOwner(userId) || isAdmin()) &&
+          isValidFcmToken(request.resource.data) && request.resource.data.createdAt == request.time;
+        allow update: if isValidId(userId) && isValidId(tokenId) && (isOwner(userId) || isAdmin()) &&
+          isValidFcmToken(request.resource.data) && areImmutableFieldsUnchanged(['createdAt']);
+        allow delete: if isValidId(userId) && isValidId(tokenId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminRole(request.resource.data) &&
+        request.resource.data.uid == userId && request.resource.data.grantedAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() && isValidAdminRole(request.resource.data);
+      allow delete: if isValidId(userId) && isAdmin() && request.auth.uid != userId;
+    }
+
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId) && (
+        resource.data.moderationStatus == 'approved' ||
+        (isSignedIn() && resource.data.creatorUid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.moderationStatus == 'approved' ||
+        (isSignedIn() && resource.data.creatorUid == request.auth.uid) ||
+        isAdmin();
+      allow create: if isValidId(mediaId) &&
+        isSignedIn() &&
+        isValidMediaItem(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        (
+          (request.resource.data.creatorUid == request.auth.uid &&
+            (request.resource.data.moderationStatus in ['approved', 'pending']) &&
+            (!('viewsCount' in request.resource.data) || request.resource.data.viewsCount == 0) &&
+            (!('likesCount' in request.resource.data) || request.resource.data.likesCount == 0) &&
+            (!('dislikesCount' in request.resource.data) || request.resource.data.dislikesCount == 0)) ||
+          isAdmin()
+        );
+      allow update: if isValidId(mediaId) &&
+        isValidMediaItem(request.resource.data) &&
+        (
+          (isSignedIn() &&
+            resource.data.creatorUid == request.auth.uid &&
+            affectedKeys().hasOnly([
+              'title', 'description', 'category', 'genre', 'artistName',
+              'featuringArtists', 'releaseDate', 'durationSeconds', 'isAdEnabled',
+              'thumbnailUrl', 'thumbnailMobileUrl', 'creatorName', 'creatorUsername',
+              'creatorAvatar', 'updatedAt'
+            ]) &&
+            areImmutableFieldsUnchanged([
+              'creatorUid', 'localMediaId', 'mediaType', 'mediaUrl',
+              'moderationStatus', 'viewsCount', 'likesCount', 'dislikesCount', 'createdAt'
+            ])) ||
+          (isSignedIn() &&
+            affectedKeys().hasOnly(['viewsCount', 'likesCount', 'dislikesCount', 'updatedAt']) &&
+            areImmutableFieldsUnchanged([
+              'creatorUid', 'localMediaId', 'mediaType', 'title', 'description',
+              'mediaUrl', 'moderationStatus', 'createdAt'
+            ]) &&
+            request.resource.data.get('viewsCount', 0) >= resource.data.get('viewsCount', 0) &&
+            request.resource.data.get('viewsCount', 0) <= resource.data.get('viewsCount', 0) + 1 &&
+            request.resource.data.get('likesCount', 0) >= 0 &&
+            request.resource.data.get('likesCount', 0) <= resource.data.get('likesCount', 0) + 1 &&
+            request.resource.data.get('likesCount', 0) >= resource.data.get('likesCount', 0) - 1 &&
+            request.resource.data.get('dislikesCount', 0) >= 0 &&
+            request.resource.data.get('dislikesCount', 0) <= resource.data.get('dislikesCount', 0) + 1 &&
+            request.resource.data.get('dislikesCount', 0) >= resource.data.get('dislikesCount', 0) - 1) ||
+          isAdmin()
+        );
+      allow delete: if isValidId(mediaId) && ((isSignedIn() && resource.data.creatorUid == request.auth.uid) || isAdmin());
+
+      match /reactions/{userId} {
+        allow get, list: if isValidId(mediaId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(mediaId) && isValidId(userId) && isOwner(userId) &&
+          isValidReaction(request.resource.data) && request.resource.data.uid == userId &&
+          request.resource.data.createdAt == request.time;
+        allow update: if isValidId(mediaId) && isValidId(userId) && isOwner(userId) &&
+          isValidReaction(request.resource.data) &&
+          affectedKeys().hasOnly(['reaction', 'updatedAt']) &&
+          areImmutableFieldsUnchanged(['uid', 'createdAt']);
+        allow delete: if isValidId(mediaId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isValidId(mediaId);
+        allow create: if isValidId(mediaId) && isValidId(commentId) && isSignedIn() &&
+          isValidComment(request.resource.data) &&
+          request.resource.data.mediaId == mediaId &&
+          request.resource.data.createdAt == request.time &&
+          (request.resource.data.authorUid == request.auth.uid || isAdmin());
+        allow update: if isValidId(mediaId) && isValidId(commentId) &&
+          isValidComment(request.resource.data) &&
+          (
+            (isSignedIn() &&
+              resource.data.authorUid == request.auth.uid &&
+              affectedKeys().hasOnly(['body', 'updatedAt']) &&
+              areImmutableFieldsUnchanged(['mediaId', 'authorUid', 'parentId', 'createdAt'])) ||
+            isAdmin()
+          );
+        allow delete: if isValidId(mediaId) && isValidId(commentId) && (
+          (isSignedIn() && resource.data.authorUid == request.auth.uid) || isAdmin()
+        );
+      }
+    }
+
+    match /directMessages/{messageId} {
+      allow get: if isValidId(messageId) && (
+        (isSignedIn() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid)) ||
+        isAdmin()
+      );
+      allow list: if (isSignedIn() && (
+        resource.data.senderUid == request.auth.uid ||
+        resource.data.recipientUid == request.auth.uid ||
+        request.auth.uid in resource.data.participants
+      )) || isAdmin();
+      allow create: if isValidId(messageId) && isSignedIn() &&
+        isValidDirectMessage(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        (request.resource.data.senderUid == request.auth.uid || isAdmin());
+      allow update: if isValidId(messageId) &&
+        isValidDirectMessage(request.resource.data) &&
+        (
+          (isSignedIn() &&
+            resource.data.recipientUid == request.auth.uid &&
+            affectedKeys().hasOnly(['isRead', 'updatedAt']) &&
+            areImmutableFieldsUnchanged(['senderUid', 'recipientUid', 'participants', 'body', 'createdAt'])) ||
+          isAdmin()
+        );
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    match /notifications/{notificationId} {
+      allow get, list: if (isSignedIn() && resource.data.recipientUid == request.auth.uid) || isAdmin();
+      allow create: if isValidId(notificationId) && isSignedIn() &&
+        isValidNotification(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        ((('actorUid' in request.resource.data) && request.resource.data.actorUid == request.auth.uid) ||
+          request.resource.data.recipientUid == request.auth.uid ||
+          isAdmin());
+      allow update: if isValidId(notificationId) &&
+        isValidNotification(request.resource.data) &&
+        (
+          (isSignedIn() &&
+            resource.data.recipientUid == request.auth.uid &&
+            affectedKeys().hasOnly(['isRead', 'updatedAt']) &&
+            areImmutableFieldsUnchanged(['recipientUid', 'actorUid', 'type', 'title', 'message', 'linkRoute', 'createdAt'])) ||
+          isAdmin()
+        );
+      allow delete: if isValidId(notificationId) && (
+        (isSignedIn() && resource.data.recipientUid == request.auth.uid) || isAdmin()
+      );
+    }
+
+    match /subscriptions/{subId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(subId) && isSignedIn() &&
+        isValidSubscription(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        (request.resource.data.subscriberUid == request.auth.uid || isAdmin());
+      allow delete: if isValidId(subId) && (
+        (isSignedIn() && resource.data.subscriberUid == request.auth.uid) || isAdmin()
+      );
+    }
+
+    match /siteSettings/{settingKey} {
+      allow get, list: if isValidId(settingKey);
+      allow create: if isAdmin() && isValidId(settingKey) &&
+        isValidSiteSetting(request.resource.data) &&
+        request.resource.data.key == settingKey &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingKey) &&
+        isValidSiteSetting(request.resource.data) &&
+        request.resource.data.key == settingKey &&
+        affectedKeys().hasOnly(['value', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(settingKey);
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && (
+        (isSignedIn() && resource.data.reporterUid == request.auth.uid) || isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(reportId) && isSignedIn() &&
+        isValidReport(request.resource.data) &&
+        request.resource.data.reporterUid == request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() && isValidId(reportId) &&
+        isValidReport(request.resource.data) &&
+        areImmutableFieldsUnchanged(['reporterUid', 'createdAt']);
+      allow delete: if isAdmin() && isValidId(reportId);
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) &&
+        isValidAdminAuditLog(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
